@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="vi">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; connect-src wss: ws://127.0.0.1:* ws://localhost:*; base-uri 'none'; form-action 'none'">
+<title>Giám sát báo cháy</title>
+<style>
+:root{color-scheme:light dark;--bg:#f3f5f6;--card:#fff;--ink:#17242b;--mut:#5b6b73;--line:#d5dde0;--acc:#14507d}
+@media(prefers-color-scheme:dark){:root{--bg:#10181c;--card:#1a252a;--ink:#e8eef0;--mut:#9aabb3;--line:#33434a;--acc:#6fb3e0}}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+main{max-width:960px;margin:auto;padding:16px}
+h1{font-size:1.3rem;margin:.2em 0}h2{font-size:1.1rem;margin:0}
+#status{color:var(--mut)}
+form,.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px}
+form{max-width:420px;display:grid;gap:12px;margin-top:16px}
+label{display:grid;gap:4px}
+input,button{font:inherit;padding:10px;border-radius:7px;border:1px solid var(--line);background:var(--bg);color:inherit}
+button{background:var(--acc);color:var(--card);border:0;cursor:pointer}
+#nodes{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:14px;margin-top:16px}
+.state{font-weight:700;font-size:1.25rem;margin:8px 0;padding:8px 10px;border-radius:7px;color:#fff;background:#2c6e49}
+.s1 .state{background:#8a5a00}.s2 .state,.s3 .state{background:#b3261e}.stale .state{background:#5b6b73}
+dl{display:grid;grid-template-columns:1fr auto;gap:4px 12px;margin:0}dt{color:var(--mut)}dd{margin:0;font-variant-numeric:tabular-nums;text-align:right}
+ol{padding-left:20px}
+</style>
+<main>
+<h1>Giám sát báo cháy</h1>
+<div id="status" role="status">Chưa kết nối</div>
+<form id="login">
+<label>Server MQTT<input id="host" required autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="xxxx.emqxsl.com"></label>
+<label>Tài khoản xem<input id="user" required autocapitalize="none" autocomplete="username"></label>
+<label>Mật khẩu<input id="pass" type="password" required autocomplete="current-password"></label>
+<button>Kết nối</button>
+</form>
+<section id="live" hidden>
+<div id="nodes"></div>
+<h2 style="margin-top:20px">Chuyển trạng thái gần đây</h2>
+<ol id="events"></ol>
+</section>
+</main>
+<script src="mqtt.min.js"></script>
+<script src="app.js"></script>
+</html>
