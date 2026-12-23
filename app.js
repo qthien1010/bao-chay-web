@@ -20,6 +20,9 @@ function el(tag, text, attrs = {}) {
   return e;
 }
 const last = n => n.rows[n.rows.length - 1];
+const CAUSES = {2: 'quang trở (D33)', 3: 'MQ-2 (D32)'};
+// The node announces sleep, then goes quiet. Later telemetry proves it is awake.
+const sleeping = n => n?.sleep?.state === 'sleeping' && n.at < n.sleepAt + 4000;
 const stale = n => !online || Date.now() - n.at > STALE_MS;
 // Losing the signal does not cancel an alarm: the node may have burnt.
 const alarming = n => last(n)?.state >= 2;
@@ -27,7 +30,7 @@ const alarming = n => last(n)?.state >= 2;
 function node(id) {
   if (!nodes.has(id)) {
     if (nodes.size >= 100) return;
-    nodes.set(id, {id, rows: [], at: 0, events: [], sleep: null});
+    nodes.set(id, {id, rows: [], at: 0, events: [], sleep: null, sleepAt: 0});
     selected ??= id;
     $('node').replaceChildren(...[...nodes.keys()].map(k => el('option', k, {value: k})));
     $('node').value = selected;
@@ -192,22 +195,23 @@ function reason(d) {
 
 function render() {
   const n = nodes.get(selected), d = n && last(n);
-  const lost = n && stale(n), asleep = lost && online && n.sleep?.state === 'sleeping';
+  const lost = n && stale(n), asleep = online && sleeping(n);
   document.body.classList.toggle('alarm', !!d && alarming(n));
-  document.body.dataset.level = !d ? '' : alarming(n) ? d.state : lost ? '' : d.state;
+  document.body.dataset.level = !d ? '' : alarming(n) ? d.state : lost || asleep ? '' : d.state;
   const others = [...nodes.values()].filter(m => m !== n && alarming(m)).map(m => m.id);
   $('ack').hidden = ![...nodes.values()].some(m => alarming(m) && !silenced.has(m.id));
   renderSleep(n);
   if (!d) {
-    $('state').textContent = 'Chờ dữ liệu';
-    $('why').textContent = online ? 'Đã nối server, chưa có bản tin nào từ kit. Kiểm tra nguồn và Wi-Fi của kit.' : '';
+    $('state').textContent = asleep ? 'Kit đang ngủ' : 'Chờ dữ liệu';
+    $('why').textContent = asleep ? 'Chiếu sáng quang trở, đưa khí tới MQ-2 hoặc nhấn EN để đánh thức.' : online ? 'Đã nối server, chưa có bản tin nào từ kit. Kiểm tra nguồn và Wi-Fi của kit.' : '';
     return;
   }
   const text = asleep && !alarming(n) ? 'Kit đang ngủ' : lost && !alarming(n) ? 'Mất tín hiệu' : STATES[d.state];
   if ($('state').textContent !== text) $('state').textContent = text;
   $('why').textContent = (others.length ? `BÁO ĐỘNG tại ${others.join(', ')}. ` : '') +
-    (asleep ? 'Kit đã báo trước khi ngủ. Số liệu bên dưới là lần cuối.'
+    (asleep ? 'Chiếu sáng quang trở, đưa khí tới MQ-2 hoặc nhấn EN để đánh thức. Số liệu bên dưới là lần cuối.'
       : lost ? `Trạng thái cuối: ${STATES[d.state].toLowerCase()}. Hiện không biết tình trạng của kit.` : reason(d)) +
+    (!lost && !asleep && CAUSES[n.sleep?.wake_cause] && d.ts < 60000 ? ` Vừa thức dậy do ${CAUSES[n.sleep.wake_cause]}.` : '') +
     (d.climate_ok === false ? ' Cảm biến nhiệt ẩm đang lỗi.' : '') +
     (!lost && d.gas_ready === false ? ' MQ-2 đang làm nóng, chưa xét khí.' : '');
   $('seen').textContent = `${n.id}, nhận lúc ${clock(n.at)}`;
@@ -238,38 +242,67 @@ function setLink(ok, text) {
   $('link').textContent = text;
 }
 
-/* Sleep schedule: editable only through lab.py, which also supplies the clock. */
+/* Sleep schedule: through lab.py, or straight to the broker if the account may publish. */
+let sentId, sentAt = 0;
+function blocker(n) {
+  const s = n.sleep, d = last(n);
+  if (!s.enabled || !d || stale(n)) return '';
+  const now = new Date(Date.now() + s.utc_offset_min * 60000), m = now.getUTCHours() * 60 + now.getUTCMinutes();
+  const inside = s.start_min < s.end_min ? m >= s.start_min && m < s.end_min : m >= s.start_min || m < s.end_min;
+  if (!inside) return ' Đang ngoài khung giờ ngủ.';
+  if (d.climate_ok === false) return ' Chưa ngủ vì cảm biến nhiệt ẩm đang lỗi.';
+  if (d.gas_ready === false) return ' Chưa ngủ vì MQ-2 đang làm nóng, khoảng 3 phút sau khi khởi động.';
+  if (d.state !== 0) return ' Chưa ngủ vì chưa ở mức Bình thường. Thử che quang trở.';
+  if (s.inputs_clear === false) return ' Chưa ngủ vì chân đánh thức đang kích hoạt. Kiểm tra quang trở và ngõ DO của MQ-2.';
+  return ` Đang chờ đủ ${s.quiet_s} giây bình thường.`;
+}
 let desired, sleepDirty = false, offset = 420;
 const asTime = m => String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
 const asMinute = text => { const [h, m] = text.split(':').map(Number); return h * 60 + m; };
 $('sleepform').addEventListener('input', () => { sleepDirty = true; });
 function renderSleep(n) {
-  $('sleepform').hidden = !laptop;
-  if (laptop && desired && !sleepDirty) {
-    $('sleep-enabled').checked = desired.enabled;
-    $('sleep-start').value = asTime(desired.start_min);
-    $('sleep-end').value = asTime(desired.end_min);
-    $('sleep-quiet').value = desired.quiet_s;
+  const s = n?.sleep, shown = laptop ? desired : s;
+  $('sleepform').hidden = !laptop && !s?.supported;
+  if (shown && !sleepDirty && !(sentId && s?.config_id !== sentId)) {
+    $('sleep-enabled').checked = shown.enabled;
+    $('sleep-start').value = asTime(shown.start_min);
+    $('sleep-end').value = asTime(shown.end_min);
+    $('sleep-quiet').value = shown.quiet_s;
   }
-  const s = n?.sleep;
   let text = 'Chưa nhận trạng thái ngủ từ kit.';
   if (s && !s.supported) text = 'Firmware đang chạy không có lịch ngủ, kit giám sát liên tục.';
   else if (s) {
     text = s.enabled ? `Kit được phép ngủ từ ${asTime(s.start_min)} đến ${asTime(s.end_min)}, sau ${s.quiet_s} giây bình thường.` : 'Lịch ngủ đang tắt.';
     text += s.clock_synced ? ' Đã đồng bộ giờ.' : ' Chưa đồng bộ giờ nên kit chưa ngủ theo lịch.';
     if (laptop && desired) text += s.config_id === desired.id ? ' Kit đã nhận lịch mới nhất.' : ' Lịch mới đang chờ kit nhận.';
-    const cause = {2: 'quang trở (D33)', 3: 'MQ-2 (D32)'}[s.wake_cause];
+    text += sleeping(n) ? ' Kit đang ngủ.' : blocker(n);
+    const cause = CAUSES[s.wake_cause];
     if (cause) text += ` Lần thức gần nhất do ${cause}.`;
   }
-  $('sleepstate').textContent = text + (laptop ? '' : ' Muốn đổi lịch, mở trang này từ laptop bằng lab.py.');
+  $('sleepstate').textContent = text;
+  if (sentId && s) {
+    if (s.config_id === sentId) { sentId = undefined; $('sleepresult').textContent = 'Kit đã nhận lịch mới.'; }
+    else if (Date.now() - sentAt > 12000 && !sleeping(n)) $('sleepresult').textContent = 'Kit chưa xác nhận lịch. Tài khoản này có thể chỉ được xem, hoặc kit đang mất mạng.';
+  }
 }
 $('sleepform').addEventListener('submit', async event => {
   event.preventDefault();
   $('sleep-save').disabled = true;
   try {
-    const response = await fetch('api/sleep-config', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({
-      enabled: $('sleep-enabled').checked, start_min: asMinute($('sleep-start').value), end_min: asMinute($('sleep-end').value),
-      quiet_s: Number($('sleep-quiet').value), utc_offset_min: offset})});
+    const config = {enabled: $('sleep-enabled').checked, start_min: asMinute($('sleep-start').value), end_min: asMinute($('sleep-end').value),
+      quiet_s: Number($('sleep-quiet').value), utc_offset_min: laptop ? offset : -new Date().getTimezoneOffset()};
+    if (config.start_min === config.end_min) throw Error('Giờ bắt đầu và kết thúc phải khác nhau.');
+    if (!laptop) {
+      const id = crypto.randomUUID();
+      // Retained, so a sleeping node still receives it after waking.
+      await client.publishAsync(`htn/${selected}/sleep/config`, JSON.stringify({...config, id}), {qos: 1, retain: true});
+      sentId = id;
+      sentAt = Date.now();
+      sleepDirty = false;
+      $('sleepresult').textContent = 'Đã gửi, đang chờ kit xác nhận…';
+      return;
+    }
+    const response = await fetch('api/sleep-config', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(config)});
     const result = await response.json();
     if (!response.ok) throw Error(result.error || 'Không lưu được lịch');
     desired = result.desired;
@@ -292,6 +325,7 @@ function useSnapshot(s) {
   n.rows = s.records;
   n.at = Date.now() - s.age_s * 1000;
   n.sleep = s.sleep.device;
+  n.sleepAt = (n.sleep?.received_at || 0) * 1000;
   n.events = s.events.map(e => ({id: e.device && e.device !== 'local' ? e.device : e.source, state: e.state, when: e.received_at * 1000}));
 }
 async function poll() {
@@ -316,7 +350,9 @@ function receive(topic, payload) {
   let d;
   try { d = JSON.parse(payload.toString()); } catch { return; }
   if (kind === 'sleep') {
-    if (sub === 'status' && d && typeof d.supported === 'boolean' && nodes.has(id)) nodes.get(id).sleep = d;
+    if (sub !== 'status' || !d || typeof d.supported !== 'boolean') return;
+    const n = node(id);
+    if (n) { n.sleep = d; n.sleepAt = Date.now(); }
     return;
   }
   if (!valid(d)) return;
