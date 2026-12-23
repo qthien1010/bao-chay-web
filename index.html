@@ -88,9 +88,9 @@ form{display:flex;flex-wrap:wrap;gap:14px;align-items:end;margin-top:14px}form l
 <p id="noevents" class="note">Chưa có lần chuyển trạng thái nào từ lúc mở trang.</p>
 <table id="eventtable" hidden><thead><tr><th>Lúc</th><th>Trạng thái</th><th>Thiết bị</th></tr></thead><tbody id="events"></tbody></table></section>
 <section class="band">
-<details id="sleep"><summary>Lịch ngủ và đánh thức</summary>
+<details id="sleep" hidden><summary>Lịch ngủ và đánh thức</summary>
 <p id="sleepstate" class="note"></p>
-<form id="sleepform" hidden>
+<form id="sleepform">
 <label class="check"><input id="sleep-enabled" type="checkbox">Bật ngủ theo lịch</label>
 <label>Bắt đầu<input id="sleep-start" type="time" required></label>
 <label>Kết thúc<input id="sleep-end" type="time" required></label>

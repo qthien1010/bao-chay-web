@@ -214,7 +214,7 @@ function render() {
     (!lost && !asleep && CAUSES[n.sleep?.wake_cause] && d.ts < 60000 ? ` Vừa thức dậy do ${CAUSES[n.sleep.wake_cause]}.` : '') +
     (d.climate_ok === false ? ' Cảm biến nhiệt ẩm đang lỗi.' : '') +
     (!lost && d.gas_ready === false ? ' MQ-2 đang làm nóng, chưa xét khí.' : '');
-  $('seen').textContent = `${n.id}, nhận lúc ${clock(n.at)}`;
+  $('seen').textContent = `${n.id}, nhận lúc ${clock(n.at)}.${!asleep && n.sleep?.supported ? blocker(n) : ''}`;
   GAUGES.forEach(([, k, limit, unit, digits], i) => {
     gaugeViews[i].value.textContent = num(d[k], digits, unit);
     gaugeViews[i].fill.style.width = `${finite(d[k]) ? Math.min(100, Math.max(0, d[k] / limit * 66.667)) : 0}%`;
@@ -242,8 +242,7 @@ function setLink(ok, text) {
   $('link').textContent = text;
 }
 
-/* Sleep schedule: through lab.py, or straight to the broker if the account may publish. */
-let sentId, sentAt = 0;
+/* Sleep: the node follows its saved schedule. Only lab.py mode shows the form to change it. */
 function blocker(n) {
   const s = n.sleep, d = last(n);
   if (!s.enabled || !d || stale(n)) return '';
@@ -254,16 +253,15 @@ function blocker(n) {
   if (d.gas_ready === false) return ' Chưa ngủ vì MQ-2 đang làm nóng, khoảng 3 phút sau khi khởi động.';
   if (d.state !== 0) return ' Chưa ngủ vì chưa ở mức Bình thường. Thử che quang trở.';
   if (s.inputs_clear === false) return ' Chưa ngủ vì chân đánh thức đang kích hoạt. Kiểm tra quang trở và ngõ DO của MQ-2.';
-  return ` Đang chờ đủ ${s.quiet_s} giây bình thường.`;
+  return ` Sẽ tự ngủ sau ${s.quiet_s} giây bình thường liên tục.`;
 }
 let desired, sleepDirty = false, offset = 420;
 const asTime = m => String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
 const asMinute = text => { const [h, m] = text.split(':').map(Number); return h * 60 + m; };
 $('sleepform').addEventListener('input', () => { sleepDirty = true; });
 function renderSleep(n) {
-  const s = n?.sleep, shown = laptop ? desired : s;
-  $('sleepform').hidden = !laptop && !s?.supported;
-  if (shown && !sleepDirty && !(sentId && s?.config_id !== sentId)) {
+  const s = n?.sleep, shown = desired;
+  if (shown && !sleepDirty) {
     $('sleep-enabled').checked = shown.enabled;
     $('sleep-start').value = asTime(shown.start_min);
     $('sleep-end').value = asTime(shown.end_min);
@@ -274,34 +272,20 @@ function renderSleep(n) {
   else if (s) {
     text = s.enabled ? `Kit được phép ngủ từ ${asTime(s.start_min)} đến ${asTime(s.end_min)}, sau ${s.quiet_s} giây bình thường.` : 'Lịch ngủ đang tắt.';
     text += s.clock_synced ? ' Đã đồng bộ giờ.' : ' Chưa đồng bộ giờ nên kit chưa ngủ theo lịch.';
-    if (laptop && desired) text += s.config_id === desired.id ? ' Kit đã nhận lịch mới nhất.' : ' Lịch mới đang chờ kit nhận.';
+    if (desired) text += s.config_id === desired.id ? ' Kit đã nhận lịch mới nhất.' : ' Lịch mới đang chờ kit nhận.';
     text += sleeping(n) ? ' Kit đang ngủ.' : blocker(n);
     const cause = CAUSES[s.wake_cause];
     if (cause) text += ` Lần thức gần nhất do ${cause}.`;
   }
   $('sleepstate').textContent = text;
-  if (sentId && s) {
-    if (s.config_id === sentId) { sentId = undefined; $('sleepresult').textContent = 'Kit đã nhận lịch mới.'; }
-    else if (Date.now() - sentAt > 12000 && !sleeping(n)) $('sleepresult').textContent = 'Kit chưa xác nhận lịch. Tài khoản này có thể chỉ được xem, hoặc kit đang mất mạng.';
-  }
 }
 $('sleepform').addEventListener('submit', async event => {
   event.preventDefault();
   $('sleep-save').disabled = true;
   try {
     const config = {enabled: $('sleep-enabled').checked, start_min: asMinute($('sleep-start').value), end_min: asMinute($('sleep-end').value),
-      quiet_s: Number($('sleep-quiet').value), utc_offset_min: laptop ? offset : -new Date().getTimezoneOffset()};
+      quiet_s: Number($('sleep-quiet').value), utc_offset_min: offset};
     if (config.start_min === config.end_min) throw Error('Giờ bắt đầu và kết thúc phải khác nhau.');
-    if (!laptop) {
-      const id = crypto.randomUUID();
-      // Retained, so a sleeping node still receives it after waking.
-      await client.publishAsync(`htn/${selected}/sleep/config`, JSON.stringify({...config, id}), {qos: 1, retain: true});
-      sentId = id;
-      sentAt = Date.now();
-      sleepDirty = false;
-      $('sleepresult').textContent = 'Đã gửi, đang chờ kit xác nhận…';
-      return;
-    }
     const response = await fetch('api/sleep-config', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(config)});
     const result = await response.json();
     if (!response.ok) throw Error(result.error || 'Không lưu được lịch');
@@ -438,7 +422,7 @@ async function start() {
       laptop = response.ok && Array.isArray((await response.json()).records);
     } catch { /* plain static hosting */ }
   }
-  if (laptop) { $('live').hidden = false; poll(); }
+  if (laptop) { $('live').hidden = $('sleep').hidden = false; poll(); }
   else { showLogin(); if ($('host').value && $('user').value) $('pass').focus(); }
   renderSound();
   setInterval(tick, 1000);
