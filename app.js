@@ -188,7 +188,7 @@ function reason(d) {
   if (d.temp >= LIMIT.hot) seen.push('nhiệt độ quá cao');
   else if (d.dT >= LIMIT.warming) seen.push('nhiệt độ đang tăng');
   const list = seen.join(', ');
-  if (d.state === 0) return 'Không có dấu hiệu vượt ngưỡng.';
+  if (d.state === 0) return list ? `Có ${list}, nhưng chưa đủ rõ hoặc đủ lâu để cảnh báo.` : 'Không có dấu hiệu vượt ngưỡng.';
   if (d.state === 1) return (list ? `Có dấu hiệu: ${list}.` : 'Khí, nhiệt độ hoặc độ ẩm vừa thay đổi nhanh.') + ' Chưa đủ để báo động, còi trên kit vẫn tắt.';
   return (list ? `Dấu hiệu: ${list}. ` : '') + 'Còi và đèn trên kit đang bật. Kiểm tra khu vực ngay.';
 }
