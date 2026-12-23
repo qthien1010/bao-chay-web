@@ -2,40 +2,109 @@
 <html lang="vi">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; connect-src wss: ws://127.0.0.1:* ws://localhost:*; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src data:; connect-src 'self' wss: ws://127.0.0.1:* ws://localhost:*; base-uri 'none'; form-action 'none'">
 <title>Giám sát báo cháy</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='15' fill='%23d3201f'/%3E%3Cpath d='M17 5c1 6 7 7 7 14a8 8 0 0 1-16 0c0-4 2-5 3-8 2 1 2 3 3 4 2-3 3-6 3-10z' fill='%23fff'/%3E%3C/svg%3E">
 <style>
-:root{color-scheme:light dark;--bg:#f3f5f6;--card:#fff;--ink:#17242b;--mut:#5b6b73;--line:#d5dde0;--acc:#14507d}
-@media(prefers-color-scheme:dark){:root{--bg:#10181c;--card:#1a252a;--ink:#e8eef0;--mut:#9aabb3;--line:#33434a;--acc:#6fb3e0}}
-*{box-sizing:border-box}[hidden]{display:none!important}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
-main{max-width:960px;margin:auto;padding:16px}
-h1{font-size:1.3rem;margin:.2em 0}h2{font-size:1.1rem;margin:0}
-#status{color:var(--mut)}
-form,.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px}
-form{max-width:420px;display:grid;gap:12px;margin-top:16px}
-label{display:grid;gap:4px}
-input,button{font:inherit;padding:10px;border-radius:7px;border:1px solid var(--line);background:var(--bg);color:inherit}
-button{background:var(--acc);color:var(--card);border:0;cursor:pointer}
-#nodes{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:14px;margin-top:16px}
-.state{font-weight:700;font-size:1.25rem;margin:8px 0;padding:8px 10px;border-radius:7px;color:#fff;background:#2c6e49}
-.s1 .state{background:#8a5a00}.s2 .state,.s3 .state{background:#b3261e}.stale .state{background:#5b6b73}
-dl{display:grid;grid-template-columns:1fr auto;gap:4px 12px;margin:0}dt{color:var(--mut)}dd{margin:0;font-variant-numeric:tabular-nums;text-align:right}
-ol{padding-left:20px}
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0f1416);--ink:light-dark(#12181b,#edf2f3);--mut:light-dark(#526068,#9db0b7);--line:light-dark(#d9e0e2,#2c383d);--soft:light-dark(#f1f4f4,#182024);--blue:light-dark(#0b5cad,#6db4f5);--orange:light-dark(#b34a00,#ff9d5c);--red:light-dark(#c81e1e,#ff7b74);--hero:#3d4a50;--on:#fff}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Segoe UI",system-ui,-apple-system,Roboto,"Noto Sans",sans-serif;overflow-x:clip;font-variant-numeric:tabular-nums}
+body[data-level="0"]{--hero:#0b6b57}body[data-level="1"]{--hero:#ffc22e;--on:#1d1600}body[data-level="2"],body[data-level="3"]{--hero:#c81e1e}
+.band{padding-inline:max(16px,calc((100vw - 1180px)/2))}
+h1,h2,h3,p{margin:0}h2{font-size:1.35rem;line-height:1.2}h3{font-size:1rem}
+header{display:flex;flex-wrap:wrap;align-items:center;gap:8px 20px;padding-block:12px}
+h1{font-size:1.1rem;margin-right:auto}
+#link{color:var(--mut);font-size:.9rem}#link::before{content:"";display:inline-block;width:9px;height:9px;border-radius:50%;background:#98a4a9;margin-right:7px}#link[data-ok=true]::before{background:#12a37f}#link[data-ok=false]::before{background:#d3201f}
+button,input,select{font:inherit;min-height:44px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:inherit;padding:8px 14px}
+button{cursor:pointer}button.main{background:var(--ink);color:var(--bg);border-color:var(--ink);font-weight:600}
+button:disabled{opacity:.5;cursor:default}
+:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+#hero{background:var(--hero);color:var(--on);padding-block:clamp(24px,4vw,48px);display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:28px clamp(24px,5vw,72px);align-items:end}
+#state{font-size:clamp(2.1rem,6vw,3.7rem);line-height:1.05;font-weight:800;letter-spacing:-.02em;text-wrap:balance}
+#why{margin-top:12px;font-size:1.05rem;max-width:46ch}#seen{margin-top:14px;font-size:.9rem;opacity:.88}
+#ack{margin-top:18px;background:#fff;color:#8d1111;border:0;font-weight:700;font-size:1.1rem;padding:12px 22px}
+.gauge{margin-top:14px}.gauge:first-child{margin-top:0}
+.gauge div:first-child{display:flex;justify-content:space-between;gap:12px;font-size:.95rem}.gauge b{font-size:1.1rem}
+.track{height:12px;border-radius:6px;background:color-mix(in srgb,var(--on) 24%,transparent);margin-top:5px;position:relative}
+.fill{height:100%;border-radius:6px;background:var(--on);width:0}.track i{position:absolute;top:-4px;bottom:-4px;left:66.667%;width:3px;background:var(--on);border-radius:2px;outline:2px solid var(--hero)}
+.hint{font-size:.85rem;opacity:.88;margin-top:12px}
+#bar{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center;padding-block:14px;background:var(--soft);border-bottom:1px solid var(--line)}
+#bar label{display:flex;align-items:center;gap:8px}#bar input{min-height:0;width:20px;height:20px}
+#soundnote{color:var(--mut);font-size:.9rem}
+#figures{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));padding-block:22px;border-bottom:1px solid var(--line)}
+#figures div{padding-inline:16px;border-left:1px solid var(--line)}#figures div:first-child{padding-left:0;border:0}
+#figures span{display:block;color:var(--mut);font-size:.9rem}#figures b{font-size:clamp(1.3rem,2.6vw,1.9rem);line-height:1.2;font-weight:650}
+section.band{padding-block:28px}
+.charts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:26px 36px;margin-top:18px}
+.charts svg{display:block;width:100%;height:170px;margin-top:6px}.charts text{fill:var(--mut);font-size:12px}
+.ch{display:flex;justify-content:space-between;gap:12px;align-items:baseline}.ch span{color:var(--mut);font-size:.9rem;text-align:right}
+.k0{color:var(--blue)!important}.k1{color:var(--orange)!important}
+.note{color:var(--mut);font-size:.9rem;max-width:75ch;margin-top:10px}
+table{width:100%;border-collapse:collapse;margin-top:12px}th,td{text-align:left;padding:10px 8px 10px 0;border-top:1px solid var(--line)}th{color:var(--mut);font-weight:500;font-size:.9rem;border:0}
+.dot{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:9px;background:#0b8a6f}.dot[data-s="1"]{background:#f0ab00}.dot[data-s="2"],.dot[data-s="3"]{background:#d3201f}
+details{border-top:1px solid var(--line);padding-block:14px}summary{cursor:pointer;font-weight:650;font-size:1.1rem;min-height:32px}
+form{display:flex;flex-wrap:wrap;gap:14px;align-items:end;margin-top:14px}form label{display:grid;gap:5px;font-size:.95rem}
+#login{padding-block:clamp(28px,7vh,80px);background:var(--soft);border-block:1px solid var(--line)}
+#login form{max-width:430px;display:grid;align-items:stretch}#login h2{font-size:1.8rem}#login .note{margin-top:8px}
+#loginmsg{color:var(--red);min-height:1.5em;margin-top:10px;max-width:50ch}
+.check{display:flex!important;align-items:center;min-height:44px}.check input{min-height:0;width:20px;height:20px}
+@media(max-width:760px){#hero{grid-template-columns:minmax(0,1fr)}.charts{grid-template-columns:minmax(0,1fr)}#figures{grid-template-columns:repeat(2,minmax(0,1fr));gap:16px 0}#figures div:nth-child(odd){padding-left:0;border:0}}
+@media(prefers-reduced-motion:no-preference){.alarm #state{animation:p 1s steps(2,jump-none) infinite}@keyframes p{to{opacity:.55}}.fill{transition:width .4s}}
 </style>
-<main>
+<header class="band">
 <h1>Giám sát báo cháy</h1>
-<div id="status" role="status">Chưa kết nối</div>
-<form id="login">
+<label id="pick" hidden>Thiết bị <select id="node"></select></label>
+<span id="link" role="status">Đang khởi động</span>
+<button id="logout" hidden>Đăng xuất</button>
+</header>
+
+<section id="login" class="band" hidden>
+<h2>Đăng nhập để xem</h2>
+<p class="note">Nhập tài khoản MQTT chỉ có quyền xem. Mật khẩu không được lưu lại.</p>
+<form id="loginform">
 <label>Server MQTT<input id="host" required autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="xxxx.emqxsl.com"></label>
-<label>Tài khoản xem<input id="user" required autocapitalize="none" autocomplete="username"></label>
+<label>Tài khoản<input id="user" required autocapitalize="none" autocomplete="username"></label>
 <label>Mật khẩu<input id="pass" type="password" required autocomplete="current-password"></label>
-<button>Kết nối</button>
+<button class="main">Kết nối</button>
 </form>
-<section id="live" hidden>
-<div id="nodes"></div>
-<h2 style="margin-top:20px">Chuyển trạng thái gần đây</h2>
-<ol id="events"></ol>
+<p id="loginmsg" role="alert"></p>
+</section>
+
+<main id="live" hidden>
+<div id="hero" class="band">
+<div><div id="state" role="status" aria-live="assertive">Chờ dữ liệu</div><p id="why"></p><p id="seen"></p><button id="ack" hidden>Tắt tiếng lần báo động này</button></div>
+<div><div id="gauges"></div><p class="hint">Vạch đứng là ngưỡng của firmware.</p></div>
+</div>
+<div id="bar" class="band">
+<button id="sound" aria-pressed="true">Còi web: đang bật</button>
+<button id="test">Thử còi</button>
+<label id="awakewrap" hidden><input id="awake" type="checkbox">Giữ màn hình sáng</label>
+<span id="soundnote" role="status"></span>
+</div>
+<div id="figures" class="band"></div>
+<section class="band"><h2>Diễn biến gần đây</h2><div id="charts" class="charts"></div></section>
+<section class="band"><h2>Lịch sử chuyển trạng thái</h2>
+<p id="noevents" class="note">Chưa có lần chuyển trạng thái nào từ lúc mở trang.</p>
+<table id="eventtable" hidden><thead><tr><th>Lúc</th><th>Trạng thái</th><th>Thiết bị</th></tr></thead><tbody id="events"></tbody></table></section>
+<section class="band">
+<details id="sleep"><summary>Lịch ngủ và đánh thức</summary>
+<p id="sleepstate" class="note"></p>
+<form id="sleepform" hidden>
+<label class="check"><input id="sleep-enabled" type="checkbox">Bật ngủ theo lịch</label>
+<label>Bắt đầu<input id="sleep-start" type="time" required></label>
+<label>Kết thúc<input id="sleep-end" type="time" required></label>
+<label>Chờ bình thường liên tục (giây)<input id="sleep-quiet" type="number" min="30" max="86400" required></label>
+<button id="sleep-save" class="main">Lưu lịch</button>
+</form>
+<p id="sleepresult" role="status" class="note"></p>
+<p class="note">Khi đã ngủ, kit tắt Wi-Fi và chỉ thức khi cảm biến kích hoạt hoặc nhấn reset, kể cả khi hết khung giờ. Quang trở đánh thức qua D33, MQ-2 qua D32 nếu đã đấu DO. SHT30 không đánh thức được. MQ-2 phải được giữ nguồn để dò khí khi kit ngủ.</p>
+</details>
+<details><summary>Nguồn điện và kết nối của kit</summary>
+<div id="power" class="charts"></div>
+<p id="tech" class="note"></p>
+<p class="note">INA219 chỉ phản ánh dòng tải khi VIN+ và VIN− đã mắc đúng vào đường cấp nguồn.</p>
+</details>
 </section>
 </main>
 <script src="mqtt.min.js"></script>
