@@ -3,6 +3,8 @@
 const $ = id => document.getElementById(id);
 const STATES = ['Bình thường', 'Tiền cảnh báo', 'Báo động khói, nhiệt', 'Báo động có lửa'];
 const LIMIT = {bright: 1400, flicker: 1500, hot: 55, warming: 0.05};  // lib/dsp_logic/dsp_logic.c
+// Prefilled at login. Public: never put a password here.
+const DEFAULTS = {host: 'f6f9e601.aka.ap-southeast-1.emqxsl.com', user: 'read'};
 const STALE_MS = 15000, KEEP = 360;
 const nodes = new Map();   // id -> {id, rows, at, events, sleep}
 const silenced = new Set();
@@ -392,8 +394,8 @@ async function start() {
     localStorage.setItem('host', link.get('host'));
     localStorage.setItem('user', link.get('user') || '');
   }
-  $('host').value = localStorage.getItem('host') || '';
-  $('user').value = localStorage.getItem('user') || '';
+  $('host').value = localStorage.getItem('host') || DEFAULTS.host;
+  $('user').value = localStorage.getItem('user') || DEFAULTS.user;
   if (['localhost', '127.0.0.1'].includes(location.hostname)) {
     try {
       const response = await fetch('api/snapshot', {cache: 'no-store'});
