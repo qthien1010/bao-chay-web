@@ -54,8 +54,16 @@ function receive(topic, payload) {
   }
 }
 
+// A private link "#host=...&user=..." fills the form. The fragment never reaches the web host.
+// Only this broker service is accepted, so a crafted link cannot send the password elsewhere.
+const link = new URLSearchParams(location.hash.slice(1));
+if (/^[a-z0-9.-]+\.emqxsl\.com$/i.test(link.get('host') || '')) {
+  localStorage.setItem('host', link.get('host'));
+  localStorage.setItem('user', link.get('user') || '');
+}
 $('host').value = localStorage.getItem('host') || '';
 $('user').value = localStorage.getItem('user') || '';
+if ($('host').value && $('user').value) $('pass').focus();
 $('login').addEventListener('submit', event => {
   event.preventDefault();
   if (client) client.end(true);
